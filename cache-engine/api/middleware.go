@@ -62,13 +62,18 @@ type rateLimitBucket struct {
 	resetAt time.Time
 }
 
-func rateLimitMiddleware(cfg ServerConfig, metrics *Metrics) func(http.Handler) http.Handler {
-	if cfg.RateLimitRequests <= 0 || cfg.RateLimitWindow <= 0 {
-		return func(next http.Handler) http.Handler { return next }
-	}
-	limiter, err := newSQLiteRateLimiter(cfg.StateDBPath)
+func newRateLimiter(stateDBPath string) rateLimiter {
+	rl, err := newSQLiteRateLimiter(stateDBPath)
 	if err != nil {
-		panic(err)
+		slog.Error("rate_limiter_init_failed", slog.Any("error", err), slog.String("fallback", "memory"))
+		return newMemoryRateLimiter()
+	}
+	return rl
+}
+
+func rateLimitMiddleware(limiter rateLimiter, cfg ServerConfig, metrics *Metrics) func(http.Handler) http.Handler {
+	if cfg.RateLimitRequests <= 0 || cfg.RateLimitWindow <= 0 || limiter == nil {
+		return func(next http.Handler) http.Handler { return next }
 	}
 
 	clientID := func(r *http.Request) string {
