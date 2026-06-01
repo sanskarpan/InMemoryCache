@@ -71,9 +71,10 @@ The browser bundle does not need the API key in production. The production front
 ## Architecture
 
 ```text
-cache-engine/
+.
 ├── api/                chi HTTP server, auth, tracing, metrics, SSE
 ├── cmd/admin/          SQLite backup and migration commands
+├── cmd/loadtest/       Load-test runner for API, SSE, and benchmark traffic
 ├── cmd/server/         Runtime bootstrap and graceful shutdown
 ├── internal/cache/     LRU, LFU, ARC, sharded wrapper
 ├── internal/store/     SQLite store and write policy wrappers
@@ -106,7 +107,7 @@ The metrics endpoint is protected by the same auth middleware as the rest of the
 - per-store hits, misses, evictions, TTL expiries, dirty counts, capacity, bytes stored
 - process uptime and heap memory
 
-For Prometheus Operator deployments, apply the monitoring bundle under [deploy/monitoring](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring), place the scrape API key in the `monitoring` namespace secret described in [secret.example.yaml](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/secret.example.yaml:1), and use the provided [ServiceMonitor](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/service-monitor.yaml:1). The server accepts both `X-API-Key` and `Authorization: Bearer <api-key>` for non-SSE API authentication.
+For Prometheus Operator deployments, apply the monitoring bundle under [deploy/monitoring](../deploy/monitoring), place the scrape API key in the `monitoring` namespace secret described in [secret.example.yaml](../deploy/monitoring/secret.example.yaml), and use the provided [ServiceMonitor](../deploy/monitoring/service-monitor.yaml). The server accepts both `X-API-Key` and `Authorization: Bearer <api-key>` for non-SSE API authentication.
 
 ### Tracing and logs
 
@@ -134,18 +135,18 @@ Because the process uses SQLite in WAL mode, back up the database through the ad
 
 ## Deployment scaffolding
 
-- Backend container: [Dockerfile](/Users/sanskar/dev/Research/Projects/InMemoryCache/cache-engine/Dockerfile:1)
-- Frontend container: [web/Dockerfile](/Users/sanskar/dev/Research/Projects/InMemoryCache/cache-engine/web/Dockerfile:1)
-- Frontend proxy template: [web/nginx.conf.template](/Users/sanskar/dev/Research/Projects/InMemoryCache/cache-engine/web/nginx.conf.template:1)
-- Local multi-container run: [docker-compose.yml](/Users/sanskar/dev/Research/Projects/InMemoryCache/docker-compose.yml:1)
-- Kubernetes manifests: [deploy/kubernetes](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/kubernetes)
-- Monitoring bundle: [deploy/monitoring](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring)
-- Prometheus alert rules: [deploy/monitoring/prometheus-rules.yaml](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/prometheus-rules.yaml:1)
-- Prometheus scrape config: [deploy/monitoring/service-monitor.yaml](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/service-monitor.yaml:1)
-- Grafana dashboard: [deploy/monitoring/cache-engine-dashboard.json](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/cache-engine-dashboard.json:1)
-- Alert routing example: [deploy/monitoring/alertmanager-config.example.yaml](/Users/sanskar/dev/Research/Projects/InMemoryCache/deploy/monitoring/alertmanager-config.example.yaml:1)
-- Terraform deployment baseline: [infra/terraform](/Users/sanskar/dev/Research/Projects/InMemoryCache/infra/terraform)
-- CI: [.github/workflows/ci.yml](/Users/sanskar/dev/Research/Projects/InMemoryCache/.github/workflows/ci.yml:1)
+- Backend container: [Dockerfile](Dockerfile)
+- Frontend container: [web/Dockerfile](web/Dockerfile)
+- Frontend proxy template: [web/nginx.conf.template](web/nginx.conf.template)
+- Local multi-container run: [docker-compose.yml](../docker-compose.yml)
+- Kubernetes manifests: [deploy/kubernetes](../deploy/kubernetes)
+- Monitoring bundle: [deploy/monitoring](../deploy/monitoring)
+- Prometheus alert rules: [deploy/monitoring/prometheus-rules.yaml](../deploy/monitoring/prometheus-rules.yaml)
+- Prometheus scrape config: [deploy/monitoring/service-monitor.yaml](../deploy/monitoring/service-monitor.yaml)
+- Grafana dashboard: [deploy/monitoring/cache-engine-dashboard.json](../deploy/monitoring/cache-engine-dashboard.json)
+- Alert routing example: [deploy/monitoring/alertmanager-config.example.yaml](../deploy/monitoring/alertmanager-config.example.yaml)
+- Terraform deployment baseline: [infra/terraform](../infra/terraform)
+- CI: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
 ## Make targets
 
@@ -193,11 +194,11 @@ The load test uses `X-Forwarded-For` fan-out so the rate limiter is exercised wi
 
 ## Backup and restore
 
-For SQLite backup and restore procedures, use the dedicated runbook at [docs/runbooks/sqlite-backup-restore.md](/Users/sanskar/dev/Research/Projects/InMemoryCache/docs/runbooks/sqlite-backup-restore.md:1).
+For SQLite backup and restore procedures, use the dedicated runbook at [docs/runbooks/sqlite-backup-restore.md](../docs/runbooks/sqlite-backup-restore.md).
 
 ## Security
 
-Security reporting instructions live in [SECURITY.md](/Users/sanskar/dev/Research/Projects/InMemoryCache/SECURITY.md:1).
+Security reporting instructions live in [SECURITY.md](../SECURITY.md).
 
 ## Validation
 
