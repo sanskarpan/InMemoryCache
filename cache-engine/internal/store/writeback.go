@@ -19,6 +19,8 @@ type WriteBackCache struct {
 	dirty      sync.Map // key → pendingWrite
 	dirtyCount atomic.Int64
 	done       chan struct{}
+	closed     atomic.Bool
+	closeOnce  sync.Once
 	interval   time.Duration
 }
 
@@ -39,6 +41,9 @@ func NewWriteBack(inner cache.Cache, store BackingStore, flushInterval time.Dura
 	}
 	// Flush dirty keys synchronously on eviction
 	inner.SetEvictionCallback(func(key string, value []byte) {
+		if wb.closed.Load() {
+			return
+		}
 		v, dirty := wb.dirty.LoadAndDelete(key)
 		if dirty {
 			wb.dirtyCount.Add(-1)
@@ -198,7 +203,10 @@ func (wb *WriteBackCache) Purge() {
 func (wb *WriteBackCache) SetEvictionCallback(fn func(string, []byte)) {} // already registered
 
 func (wb *WriteBackCache) Close() {
-	wb.Flush()
-	close(wb.done)
-	wb.inner.Close()
+	wb.closeOnce.Do(func() {
+		wb.Flush()
+		close(wb.done)
+		wb.closed.Store(true)
+		wb.inner.Close()
+	})
 }
