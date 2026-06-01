@@ -67,12 +67,13 @@ func TestBus_SlowSubscriber(t *testing.T) {
 	bus := NewBus()
 	ch := bus.Subscribe("slow")
 
-	// Fill up the buffer (capacity 100)
-	for i := 0; i < 110; i++ {
+	// Fill up the buffer (capacity 1000) and confirm overflow drops to the bus counter.
+	for i := 0; i < 1100; i++ {
 		bus.Publish(Event{Type: EventInvalidate, Key: "k", From: "other"})
 	}
-	// Should not block — excess events dropped
-	assert.LessOrEqual(t, len(ch), 100)
+	// Should not block; buffer is bounded and excess is reported via Dropped().
+	assert.LessOrEqual(t, len(ch), 1000)
+	assert.Greater(t, bus.Dropped(), int64(0))
 }
 
 func TestCoordinator_UnknownNode(t *testing.T) {
