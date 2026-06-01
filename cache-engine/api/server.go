@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -10,9 +12,10 @@ import (
 )
 
 type Server struct {
-	handler *Handler
-	router  http.Handler
-	metrics *Metrics
+	handler  *Handler
+	router   http.Handler
+	metrics  *Metrics
+	limiter  rateLimiter
 }
 
 // NewServer sets up the chi router with all routes.
@@ -23,6 +26,12 @@ func NewServer(stores map[string]*StoreEntry, coordinator *coherence.Coordinator
 
 	h := NewHandler(stores, coordinator, cfg)
 	metrics := newMetrics()
+	limiter := newRateLimiter(cfg.StateDBPath)
+	warmupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	if _, _, err := limiter.Allow(warmupCtx, "__warmup__", 1, time.Minute); err != nil {
+		slog.Error("rate_limiter_warmup_failed", slog.Any("error", err))
+	}
+	cancel()
 	r := chi.NewRouter()
 
 	r.Use(chimw.RequestID)
@@ -35,7 +44,7 @@ func NewServer(stores map[string]*StoreEntry, coordinator *coherence.Coordinator
 	r.Get("/readyz", h.HandleReady)
 
 	r.Group(func(r chi.Router) {
-		r.Use(rateLimitMiddleware(cfg, metrics))
+		r.Use(rateLimitMiddleware(limiter, cfg, metrics))
 		r.Use(corsMiddleware(cfg))
 		if cfg.requiresAPIKey() {
 			r.Use(apiKeyMiddleware(cfg, metrics))
@@ -77,6 +86,7 @@ func NewServer(stores map[string]*StoreEntry, coordinator *coherence.Coordinator
 		handler: h,
 		router:  r,
 		metrics: metrics,
+		limiter: limiter,
 	}, nil
 }
 
@@ -87,6 +97,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s == nil || s.handler == nil {
 		return nil
+	}
+	if s.limiter != nil {
+		if err := s.limiter.Close(); err != nil {
+			slog.Error("rate_limiter_close_failed", slog.Any("error", err))
+		}
 	}
 	return s.handler.Shutdown(ctx)
 }
