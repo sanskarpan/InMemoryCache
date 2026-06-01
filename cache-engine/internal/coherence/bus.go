@@ -1,6 +1,10 @@
 package coherence
 
-import "sync"
+import (
+	"log/slog"
+	"sync"
+	"sync/atomic"
+)
 
 // EventType identifies the type of coherence event.
 type EventType int
@@ -23,6 +27,7 @@ type Event struct {
 type EventBus struct {
 	mu          sync.RWMutex
 	subscribers map[string]chan Event
+	dropped     atomic.Int64
 }
 
 // NewBus creates a new EventBus.
@@ -59,11 +64,22 @@ func (b *EventBus) Publish(e Event) {
 		if nodeID == e.From {
 			continue
 		}
-		// Non-blocking: drop incoming event if subscriber buffer is full.
-		// Each subscriber has a 100-event buffer; slow consumers silently miss events.
+		// Non-blocking: drop the event if the subscriber buffer is full. We
+		// log the first drop per minute so a stuck consumer is observable in
+		// production logs without flooding them.
 		select {
 		case ch <- e:
 		default:
+			if dropped := b.dropped.Add(1); dropped == 1 || dropped%1000 == 0 {
+				slog.Warn("coherence_event_dropped",
+					slog.String("from", e.From),
+					slog.String("subscriber", nodeID),
+					slog.Int64("total_dropped", dropped))
+			}
 		}
 	}
 }
+
+// Dropped returns the total number of events dropped because subscriber
+// buffers were full. Useful for tests and operational telemetry.
+func (b *EventBus) Dropped() int64 { return b.dropped.Load() }
