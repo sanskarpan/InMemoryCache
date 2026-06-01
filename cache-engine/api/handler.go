@@ -139,6 +139,52 @@ func (h *Handler) persistBenchmarkJobs() {
 	}
 }
 
+// pruneBenchmarkJobs removes the oldest entries until the in-memory map holds
+// at most keep entries. The job with skipID is preserved regardless of age
+// (used to keep the job that triggered the prune). The function is safe to
+// call concurrently because it only reads StartedAt under each job's RLock
+// and uses the sync.Map API for mutations.
+func pruneBenchmarkJobs(h *Handler, skipID string, keep int) {
+	if keep <= 0 {
+		return
+	}
+	type jobAge struct {
+		id       string
+		started  time.Time
+	}
+	var jobs []jobAge
+	h.benchJobs.Range(func(k, v any) bool {
+		j := v.(*BenchmarkJob)
+		j.mu.RLock()
+		started := j.StartedAt
+		j.mu.RUnlock()
+		jobs = append(jobs, jobAge{id: k.(string), started: started})
+		return true
+	})
+	if len(jobs) <= keep {
+		return
+	}
+	sort.Slice(jobs, func(i, j int) bool {
+		return jobs[i].started.Before(jobs[j].started)
+	})
+	// Remove from the front (oldest) until we are at the cap. Always skip
+	// skipID if it is among the oldest so the just-created job is preserved.
+	toRemove := len(jobs) - keep
+	for i := 0; i < toRemove; i++ {
+		if jobs[i].id == skipID {
+			// Swap with the next-newest candidate to drop instead.
+			if i+1 < len(jobs) {
+				jobs[i], jobs[i+1] = jobs[i+1], jobs[i]
+			} else {
+				// skipID is the only thing left and we still need to remove
+				// something — give up the prune rather than delete the live job.
+				continue
+			}
+		}
+		h.benchJobs.Delete(jobs[i].id)
+	}
+}
+
 func (h *Handler) Shutdown(_ context.Context) error {
 	h.persistBenchmarkJobs()
 
@@ -597,27 +643,10 @@ func (h *Handler) HandleBenchmarkRun(w http.ResponseWriter, r *http.Request) {
 	job := &BenchmarkJob{ID: jobID, Status: "running", StartedAt: time.Now()}
 	h.benchJobs.Store(jobID, job)
 
-	// Prune old jobs — keep at most 50
-	count := 0
-	h.benchJobs.Range(func(_, _ any) bool { count++; return true })
-	if count > 50 {
-		var oldest string
-		var oldestTime time.Time
-		h.benchJobs.Range(func(k, v any) bool {
-			j := v.(*BenchmarkJob)
-			j.mu.RLock()
-			st := j.StartedAt
-			j.mu.RUnlock()
-			if oldest == "" || st.Before(oldestTime) {
-				oldest = k.(string)
-				oldestTime = st
-			}
-			return true
-		})
-		if oldest != "" && oldest != jobID {
-			h.benchJobs.Delete(oldest)
-		}
-	}
+	// Prune old jobs — keep at most 50. Collect the full set, sort by
+	// StartedAt ascending, and delete everything beyond the limit (skipping
+	// the freshly created job).
+	pruneBenchmarkJobs(h, jobID, 50)
 	h.persistBenchmarkJobs()
 
 	go func() {
