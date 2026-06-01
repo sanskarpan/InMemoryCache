@@ -165,19 +165,31 @@ func (s *SQLiteStore) Get(ctx context.Context, key string) ([]byte, error) {
 		}
 		return nil, err
 	}
-	return append([]byte(nil), value...), nil
+	out := append([]byte(nil), value...)
+	// Reverse the empty-value substitution: a single 0x00 byte represents "".
+	if len(out) == 1 && out[0] == 0x00 {
+		out = []byte{}
+	}
+	return out, nil
 }
 
 func (s *SQLiteStore) Set(ctx context.Context, key string, value []byte) error {
 	if err := s.sleep(ctx); err != nil {
 		return err
 	}
+	stored := append([]byte(nil), value...)
+	// modernc.org/sqlite converts an empty []byte{} to SQL NULL, which violates
+	// the NOT NULL constraint. Substitute a single zero byte so the empty
+	// payload round-trips and decodeFromStore can recover it.
+	if len(stored) == 0 {
+		stored = []byte{0x00}
+	}
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO cache_store (key, value, updated_at) VALUES (?, ?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
 		key,
-		append([]byte(nil), value...),
+		stored,
 		time.Now().UnixMilli(),
 	)
 	return err
