@@ -36,7 +36,7 @@ func NewBus() *EventBus {
 func (b *EventBus) Subscribe(nodeID string) chan Event {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ch := make(chan Event, 100)
+	ch := make(chan Event, 1000)
 	b.subscribers[nodeID] = ch
 	return ch
 }
