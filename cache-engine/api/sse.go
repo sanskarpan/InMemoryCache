@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -20,6 +21,10 @@ type sseStatsPayload struct {
 	WritePolicy string `json:"writePolicy"`
 	DirtyCount  int    `json:"dirtyCount,omitempty"`
 }
+
+// sseMaxStreamLifetime caps the duration of an SSE connection so that
+// abandoned clients do not pin server resources indefinitely.
+const sseMaxStreamLifetime = 30 * time.Minute
 
 // ServeStatsSSE streams cache stats every 500ms.
 func (h *Handler) ServeStatsSSE(w http.ResponseWriter, r *http.Request) {
@@ -44,8 +49,15 @@ func (h *Handler) ServeStatsSSE(w http.ResponseWriter, r *http.Request) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 
+	// Hard cap: close the connection after sseMaxStreamLifetime even if the
+	// client is still consuming events.
+	streamCtx, cancel := context.WithTimeout(r.Context(), sseMaxStreamLifetime)
+	defer cancel()
+
 	for {
 		select {
+		case <-streamCtx.Done():
+			return
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
