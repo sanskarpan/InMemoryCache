@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -143,4 +144,46 @@ func TestBenchmarkJobsPersistAndRestore(t *testing.T) {
 	resultsJSON, err := json.Marshal(jobs[0].Results)
 	require.NoError(t, err)
 	assert.Contains(t, string(resultsJSON), `"policy":"lru"`)
+}
+
+func TestPruneBenchmarkJobsKeepsCapAndPreservesSkipID(t *testing.T) {
+	cfg := NewServerConfig(nil, "")
+	coord := coherence.NewCoordinator(map[string]cache.Cache{"node-a": lru.New(4)}, coherence.NewBus())
+	t.Cleanup(coord.Close)
+	handler := NewHandler(map[string]*StoreEntry{}, coord, cfg)
+
+	now := time.Now().UTC()
+	// Insert 60 jobs, each spaced 1ms apart so the sort is deterministic.
+	for i := 0; i < 60; i++ {
+		id := fmt.Sprintf("bench-%02d", i)
+		handler.benchJobs.Store(id, &BenchmarkJob{
+			ID:        id,
+			Status:    "done",
+			StartedAt: now.Add(time.Duration(i) * time.Millisecond),
+		})
+	}
+	// Treat bench-05 (an old job) as the freshly created one — it must survive
+	// the prune even though it is among the oldest 10.
+	pruneBenchmarkJobs(handler, "bench-05", 50)
+
+	count := 0
+	handler.benchJobs.Range(func(_, _ any) bool { count++; return true })
+	assert.Equal(t, 50, count, "prune must bring the job set down to the cap")
+
+	if _, ok := handler.benchJobs.Load("bench-05"); !ok {
+		t.Fatalf("prune must preserve the skip id even if it is among the oldest")
+	}
+
+	// The 10 oldest non-skip jobs should be gone (bench-00..04 and bench-06..10).
+	for _, i := range []int{0, 1, 2, 3, 4, 6, 7, 8, 9, 10} {
+		if _, ok := handler.benchJobs.Load(fmt.Sprintf("bench-%02d", i)); ok {
+			t.Fatalf("expected bench-%02d to be pruned", i)
+		}
+	}
+	// Newer jobs should still be present.
+	for i := 11; i < 60; i++ {
+		if _, ok := handler.benchJobs.Load(fmt.Sprintf("bench-%02d", i)); !ok {
+			t.Fatalf("expected bench-%02d to be retained", i)
+		}
+	}
 }
