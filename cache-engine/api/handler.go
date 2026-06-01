@@ -385,7 +385,7 @@ func (h *Handler) HandleSet(w http.ResponseWriter, r *http.Request) {
 
 	ttl := time.Duration(req.TTLMs) * time.Millisecond
 	if err := entry.Cache.Set(key, value, ttl); err != nil {
-		writeError(w, http.StatusBadGateway, "STORE_WRITE_ERROR", err.Error())
+		writeError(w, http.StatusInternalServerError, "CACHE_WRITE_ERROR", err.Error())
 		return
 	}
 
