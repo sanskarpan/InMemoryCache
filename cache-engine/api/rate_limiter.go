@@ -14,6 +14,7 @@ import (
 
 type rateLimiter interface {
 	Allow(ctx context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error)
+	Close() error
 }
 
 type memoryRateLimiter struct {
@@ -24,6 +25,8 @@ type memoryRateLimiter struct {
 func newMemoryRateLimiter() rateLimiter {
 	return &memoryRateLimiter{buckets: make(map[string]rateLimitBucket)}
 }
+
+func (m *memoryRateLimiter) Close() error { return nil }
 
 func (m *memoryRateLimiter) Allow(_ context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error) {
 	now := time.Now()
@@ -47,7 +50,9 @@ func (m *memoryRateLimiter) Allow(_ context.Context, clientID string, limit int,
 }
 
 type sqliteRateLimiter struct {
-	db *sql.DB
+	db           *sql.DB
+	upsertStmt   *sql.Stmt
+	pruneStmt    *sql.Stmt
 }
 
 func newSQLiteRateLimiter(path string) (rateLimiter, error) {
@@ -73,7 +78,38 @@ func newSQLiteRateLimiter(path string) (rateLimiter, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &sqliteRateLimiter{db: db}, nil
+	upsert, err := db.Prepare(`
+		INSERT INTO rate_limits (client_key, window_start, count)
+		VALUES (?, ?, 1)
+		ON CONFLICT(client_key, window_start) DO UPDATE SET count = count + 1
+		RETURNING count
+	`)
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	prune, err := db.Prepare(`DELETE FROM rate_limits WHERE window_start < ?`)
+	if err != nil {
+		_ = upsert.Close()
+		_ = db.Close()
+		return nil, err
+	}
+	return &sqliteRateLimiter{db: db, upsertStmt: upsert, pruneStmt: prune}, nil
+}
+
+// Close releases the prepared statements and the underlying database
+// connection. Safe to call multiple times.
+func (s *sqliteRateLimiter) Close() error {
+	if s == nil {
+		return nil
+	}
+	if s.upsertStmt != nil {
+		_ = s.upsertStmt.Close()
+	}
+	if s.pruneStmt != nil {
+		_ = s.pruneStmt.Close()
+	}
+	return s.db.Close()
 }
 
 func (s *sqliteRateLimiter) Allow(ctx context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error) {
@@ -86,16 +122,13 @@ func (s *sqliteRateLimiter) Allow(ctx context.Context, clientID string, limit in
 	defer tx.Rollback()
 
 	var count int
-	row := tx.QueryRowContext(ctx, `
-		INSERT INTO rate_limits (client_key, window_start, count)
-		VALUES (?, ?, 1)
-		ON CONFLICT(client_key, window_start) DO UPDATE SET count = count + 1
-		RETURNING count
-	`, clientID, windowStart.UnixMilli())
+	row := tx.StmtContext(ctx, s.upsertStmt).QueryRowContext(ctx, clientID, windowStart.UnixMilli())
 	if err := row.Scan(&count); err != nil {
 		return false, 0, err
 	}
-	_, _ = tx.ExecContext(ctx, `DELETE FROM rate_limits WHERE window_start < ?`, windowStart.Add(-2*window).UnixMilli())
+	if _, err := tx.StmtContext(ctx, s.pruneStmt).ExecContext(ctx, windowStart.Add(-2*window).UnixMilli()); err != nil {
+		return false, 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return false, 0, err
 	}
