@@ -31,7 +31,7 @@ func NewServerConfig(allowedOrigins []string, apiKey string) ServerConfig {
 		ShutdownTimeout:   15 * time.Second,
 	}
 	for _, origin := range allowedOrigins {
-		trimmed := strings.TrimSpace(origin)
+		trimmed := strings.ToLower(strings.TrimSpace(origin))
 		if trimmed == "" {
 			continue
 		}
@@ -66,6 +66,9 @@ func (c ServerConfig) isOriginAllowed(origin string) bool {
 	if len(c.AllowedOrigins) == 0 {
 		return false
 	}
+	// Case-insensitive scheme/host match: defence-in-depth against
+	// mixed-case origin headers, even though RFC 6454 mandates lowercase.
+	origin = strings.ToLower(strings.TrimSpace(origin))
 	_, ok := c.AllowedOrigins[origin]
 	return ok
 }

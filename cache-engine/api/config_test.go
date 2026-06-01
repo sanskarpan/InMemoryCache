@@ -92,6 +92,20 @@ func TestCORSRejectsUnknownOrigin(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, rec.Code)
 }
 
+func TestCORSAcceptsMixedCaseAllowedOrigin(t *testing.T) {
+	cfg := NewServerConfig([]string{"http://allowed.example"}, "")
+	cfg.Environment = "development"
+	cfg.AllowInsecureNoAuth = true
+	handler := newTestServer(t, cfg)
+	req := httptest.NewRequest(http.MethodGet, "/api/cache/lru/stats", nil)
+	req.Header.Set("Origin", "HTTP://Allowed.Example")
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+}
+
 func TestAPIKeyMiddlewareRejectsMissingKey(t *testing.T) {
 	handler := newTestServer(t, NewServerConfig([]string{"http://allowed.example"}, "secret"))
 	req := httptest.NewRequest(http.MethodGet, "/api/cache/lru/stats", nil)
