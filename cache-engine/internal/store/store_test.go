@@ -214,3 +214,13 @@ func TestWriteThrough_GetReturnsCopy(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, []byte("value"), again)
 }
+
+func TestWriteThrough_EmptyValueRoundTrip(t *testing.T) {
+	s := NewMemoryStore(0)
+	c := NewWriteThrough(newLRU(10), s)
+
+	require.NoError(t, c.Set("k", []byte{}, 0))
+	got, ok := c.Get("k")
+	require.True(t, ok)
+	assert.Empty(t, got)
+}
