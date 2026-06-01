@@ -14,6 +14,7 @@ import (
 
 type rateLimiter interface {
 	Allow(ctx context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error)
+	Close() error
 }
 
 type memoryRateLimiter struct {
@@ -25,6 +26,7 @@ func newMemoryRateLimiter() rateLimiter {
 	return &memoryRateLimiter{buckets: make(map[string]rateLimitBucket)}
 }
 
+func (m *memoryRateLimiter) Close() error { return nil }
 
 func (m *memoryRateLimiter) Allow(_ context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error) {
 	now := time.Now()
@@ -95,6 +97,20 @@ func newSQLiteRateLimiter(path string) (rateLimiter, error) {
 	return &sqliteRateLimiter{db: db, upsertStmt: upsert, pruneStmt: prune}, nil
 }
 
+// Close releases the prepared statements and the underlying database
+// connection. Safe to call multiple times.
+func (s *sqliteRateLimiter) Close() error {
+	if s == nil {
+		return nil
+	}
+	if s.upsertStmt != nil {
+		_ = s.upsertStmt.Close()
+	}
+	if s.pruneStmt != nil {
+		_ = s.pruneStmt.Close()
+	}
+	return s.db.Close()
+}
 
 func (s *sqliteRateLimiter) Allow(ctx context.Context, clientID string, limit int, window time.Duration) (bool, time.Duration, error) {
 	now := time.Now().UTC()
