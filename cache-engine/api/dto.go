@@ -18,8 +18,6 @@ type GetResponse struct {
 	Key   string `json:"key"`
 	Value string `json:"value,omitempty"` // base64
 	Hit   bool   `json:"hit"`
-	TTLMs int64  `json:"ttlMs,omitempty"`
-	Freq  int    `json:"freq,omitempty"`
 }
 
 // PutRequest is the body for PUT /cache/{store}/{key}.
