@@ -1,3 +1,9 @@
+# IMPORTANT: image references below must be pinned to a sha256 digest
+# (e.g. ghcr.io/your-org/cache-engine-api@sha256:abc123...) in production
+# deployments. The `make pin-check` target in cache-engine/Makefile
+# validates that every image: line is either digest-pinned or
+# rewritable via a kustomize image override (see overlays/kind).
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -17,7 +23,7 @@ spec:
         fsGroup: 65532
       containers:
         - name: api
-          image: ghcr.io/your-org/cache-engine-api:latest
+          image: ghcr.io/your-org/cache-engine-api:v1.0.0
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true

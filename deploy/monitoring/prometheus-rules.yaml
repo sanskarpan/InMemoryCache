@@ -39,3 +39,56 @@ spec:
           annotations:
             summary: Cache Engine memory usage is high
             description: Process memory has exceeded 400MB for more than 10 minutes.
+        - alert: CacheEngineHighEvictionRate
+          expr: |
+            sum by (store) (rate(cache_engine_store_evictions_total[5m]))
+              / clamp_min(sum by (store) (cache_engine_store_capacity), 1) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Cache eviction rate is elevated on {{ $labels.store }}
+            description: |
+              The {{ $labels.store }} store is evicting more than 0.5 entries
+              per second per configured capacity slot over a 10-minute window.
+              This usually means the working set is larger than the configured
+              capacity, or the access pattern has shifted.
+        - alert: CacheEngineLowHitRate
+          expr: |
+            (sum by (store) (rate(cache_engine_store_hits_total[10m]))
+              / clamp_min(sum by (store) (rate(cache_engine_store_hits_total[10m]))
+                + sum by (store) (rate(cache_engine_store_misses_total[10m])), 1)) < 0.4
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Hit rate below 40% on {{ $labels.store }}
+            description: |
+              The {{ $labels.store }} store has a hit rate below 40% over a
+              15-minute window. Consider increasing capacity, switching eviction
+              policy, or revisiting the access pattern.
+        - alert: CacheEnginePanicRecovered
+          expr: increase(cache_engine_panic_recoveries_total[5m]) > 0
+          for: 0m
+          labels:
+            severity: critical
+          annotations:
+            summary: HTTP middleware recovered a panic
+            description: |
+              The chi panic-recovery middleware observed at least one panic
+              in the last 5 minutes. The request was answered with 500 but
+              the underlying bug needs to be investigated.
+        - alert: CacheEngineHighBackingStoreLatency
+          expr: |
+            histogram_quantile(0.99,
+              sum by (le) (rate(cache_engine_store_backing_store_latency_milliseconds_bucket[5m]))
+            ) > 50
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Backing store p99 latency is high
+            description: |
+              The configured artificial backing-store latency has a p99 above
+              50ms over a 10-minute window. If you tune CACHE_ENGINE_BACKING_STORE_LATENCY
+              in tests, raise the alert threshold accordingly.
