@@ -1,0 +1,78 @@
+[
+  {
+    "id": "bench-1780310832905",
+    "status": "done",
+    "results": [
+      {
+        "policy": "lru",
+        "workload": "zipf",
+        "hitRate": 1,
+        "opsPerSec": 5957734.2,
+        "avgLatencyNs": 67,
+        "p50LatencyNs": 83,
+        "p95LatencyNs": 84,
+        "p99LatencyNs": 125,
+        "evictions": 0,
+        "totalOps": 29788671
+      }
+    ],
+    "startedAt": "2026-06-01T16:17:12.905627+05:30"
+  },
+  {
+    "id": "bench-1780310827847",
+    "status": "done",
+    "results": [
+      {
+        "policy": "lru",
+        "workload": "zipf",
+        "hitRate": 1,
+        "opsPerSec": 5666508.6,
+        "avgLatencyNs": 72,
+        "p50LatencyNs": 83,
+        "p95LatencyNs": 84,
+        "p99LatencyNs": 167,
+        "evictions": 0,
+        "totalOps": 28332543
+      }
+    ],
+    "startedAt": "2026-06-01T16:17:07.84781+05:30"
+  },
+  {
+    "id": "bench-1780310810112",
+    "status": "done",
+    "results": [
+      {
+        "policy": "lru",
+        "workload": "zipf",
+        "hitRate": 1,
+        "opsPerSec": 4868505.4,
+        "avgLatencyNs": 85,
+        "p50LatencyNs": 83,
+        "p95LatencyNs": 125,
+        "p99LatencyNs": 167,
+        "evictions": 0,
+        "totalOps": 24342527
+      }
+    ],
+    "startedAt": "2026-06-01T16:16:50.112021+05:30"
+  },
+  {
+    "id": "bench-1780310794101",
+    "status": "done",
+    "results": [
+      {
+        "policy": "lru",
+        "workload": "zipf",
+        "hitRate": 0.9999990643052887,
+        "opsPerSec": 3633663.8,
+        "avgLatencyNs": 118,
+        "p50LatencyNs": 83,
+        "p95LatencyNs": 167,
+        "p99LatencyNs": 292,
+        "evictions": 0,
+        "totalOps": 18168319
+      }
+    ],
+    "startedAt": "2026-06-01T16:16:34.101171+05:30"
+  }
+]
